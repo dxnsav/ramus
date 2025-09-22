@@ -34,3 +34,9 @@ task runLocal(type: JavaExec) {
     main = "com.ramussoft.local.Main"
     args[]
 }
+
+task printClasspath {
+    doLast {
+        println sourceSets.main.runtimeClasspath.asPath
+    }
+}

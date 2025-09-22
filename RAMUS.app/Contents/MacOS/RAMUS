@@ -1,0 +1,23 @@
+#!/bin/bash
+
+# Stable Gradle launch with proper macOS integration
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+
+cd "$PROJECT_DIR"
+
+# Set Java environment
+if command -v jenv &> /dev/null; then
+    export JAVA_HOME=$(jenv prefix 11) 2>/dev/null
+    export PATH="$JAVA_HOME/bin:$PATH"
+fi
+
+# Set Java properties for proper macOS GUI integration
+export JAVA_OPTS="-Dapple.awt.UIElement=false -Dapple.laf.useScreenMenuBar=true -Dcom.apple.macos.useScreenMenuBar=true -Dcom.apple.mrj.application.apple.menu.about.name=RAMUS -Djava.awt.headless=false -Dapple.awt.application.name=RAMUS"
+
+# Set Gradle properties to minimize process creation
+export GRADLE_OPTS="-Dorg.gradle.daemon=false -Dorg.gradle.parallel=false"
+
+# Run with minimal Gradle overhead
+echo "Starting RAMUS..."
+exec ./gradlew --no-daemon --quiet runLocal
