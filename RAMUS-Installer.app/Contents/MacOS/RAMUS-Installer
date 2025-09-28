@@ -1,0 +1,142 @@
+#!/bin/bash
+
+# RAMUS Native Installer
+# This installer copies RAMUS.app to Applications folder
+
+# Get the directory where this installer is located
+INSTALLER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd "$INSTALLER_DIR/../../.." && pwd)"
+APPLICATIONS_DIR="/Applications"
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+# Function to show dialog
+show_dialog() {
+    local title="$1"
+    local message="$2"
+    local button="$3"
+    
+    osascript -e "display dialog \"$message\" with title \"$title\" buttons {\"$button\"} default button \"$button\""
+}
+
+# Function to show alert
+show_alert() {
+    local title="$1"
+    local message="$2"
+    
+    osascript -e "display alert \"$title\" message \"$message\""
+}
+
+# Check if RAMUS.app exists in the project directory
+if [ ! -d "$PROJECT_DIR/RAMUS.app" ]; then
+    show_alert "Installation Error" "RAMUS.app not found in the project directory.\n\nPlease make sure you're running this installer from the RAMUS project folder."
+    exit 1
+fi
+
+# Show welcome dialog
+response=$(osascript -e 'display dialog "Welcome to RAMUS Installer!
+
+This will install RAMUS to your Applications folder.
+
+Requirements:
+• Java 11 (will be checked)
+• ~50MB disk space
+
+Do you want to continue?" with title "RAMUS Installer" buttons {"Cancel", "Install"} default button "Install"')
+
+if [[ $response == *"Cancel"* ]]; then
+    echo "Installation cancelled by user"
+    exit 0
+fi
+
+echo -e "${BLUE}RAMUS Installer${NC}"
+echo "=================="
+
+# Check Java 11
+echo -e "${YELLOW}Checking Java 11...${NC}"
+if command -v jenv &> /dev/null; then
+    JAVA_VERSION=$(jenv version 2>/dev/null | grep -o "11" || echo "")
+    if [ -n "$JAVA_VERSION" ]; then
+        echo -e "${GREEN}✓ Java 11 found via jenv${NC}"
+    else
+        echo -e "${YELLOW}⚠ jenv found but Java 11 not set${NC}"
+    fi
+else
+    # Check if Java 11 is available in Homebrew
+    if [ -d "/opt/homebrew/opt/openjdk@11" ] || [ -d "/usr/local/opt/openjdk@11" ]; then
+        echo -e "${GREEN}✓ Java 11 found in Homebrew${NC}"
+    else
+        echo -e "${RED}✗ Java 11 not found${NC}"
+        show_alert "Java 11 Required" "Java 11 is required to run RAMUS.\n\nPlease install it with:\nbrew install openjdk@11\n\nOr configure jenv with Java 11."
+        exit 1
+    fi
+fi
+
+# Check if RAMUS is already installed
+if [ -d "$APPLICATIONS_DIR/RAMUS.app" ]; then
+    echo -e "${YELLOW}RAMUS is already installed${NC}"
+    response=$(osascript -e 'display dialog "RAMUS is already installed in Applications folder.
+
+Do you want to replace it with the new version?" with title "RAMUS Installer" buttons {"Cancel", "Replace"} default button "Replace"')
+    
+    if [[ $response == *"Cancel"* ]]; then
+        echo "Installation cancelled"
+        exit 0
+    fi
+    
+    echo -e "${YELLOW}Removing existing installation...${NC}"
+    rm -rf "$APPLICATIONS_DIR/RAMUS.app"
+fi
+
+# Copy the entire project to a permanent location
+PROJECT_INSTALL_DIR="/Applications/RAMUS-Project"
+echo -e "${YELLOW}Installing RAMUS project to $PROJECT_INSTALL_DIR...${NC}"
+
+# Remove existing installation if it exists
+if [ -d "$PROJECT_INSTALL_DIR" ]; then
+    rm -rf "$PROJECT_INSTALL_DIR"
+fi
+
+# Copy the entire project
+cp -R "$PROJECT_DIR" "$PROJECT_INSTALL_DIR"
+
+# Copy RAMUS.app to Applications (but it will look for project in the permanent location)
+echo -e "${YELLOW}Installing RAMUS.app to Applications folder...${NC}"
+cp -R "$PROJECT_DIR/RAMUS.app" "$APPLICATIONS_DIR/"
+
+# Set proper permissions
+chmod -R 755 "$APPLICATIONS_DIR/RAMUS.app"
+chmod -R 755 "$PROJECT_INSTALL_DIR"
+
+# Verify installation
+if [ -d "$APPLICATIONS_DIR/RAMUS.app" ]; then
+    echo -e "${GREEN}✓ RAMUS installed successfully!${NC}"
+    
+    # Show success dialog
+    response=$(osascript -e 'display dialog "RAMUS has been successfully installed to your Applications folder!
+
+You can now:
+• Launch RAMUS from Applications folder
+• Add it to your Dock
+• Launch it from Spotlight (Cmd+Space, type \"RAMUS\")
+
+Do you want to launch RAMUS now?" with title "Installation Complete" buttons {"Later", "Launch Now"} default button "Launch Now"')
+    
+    if [[ $response == *"Launch Now"* ]]; then
+        echo -e "${BLUE}Launching RAMUS...${NC}"
+        open "$APPLICATIONS_DIR/RAMUS.app"
+    fi
+    
+    echo -e "${GREEN}Installation complete!${NC}"
+    echo "RAMUS is now available in your Applications folder."
+    
+else
+    echo -e "${RED}✗ Installation failed${NC}"
+    show_alert "Installation Failed" "Failed to install RAMUS to Applications folder.\n\nPlease check permissions and try again."
+    exit 1
+fi

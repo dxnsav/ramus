@@ -2,15 +2,58 @@
 
 # Stable Gradle launch with proper macOS integration
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 
-cd "$PROJECT_DIR"
+# Try to find the project directory
+# First, check if we're in the project directory (when running from project folder)
+PROJECT_DIR="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+if [ -f "$PROJECT_DIR/gradlew" ]; then
+    echo "Found project in: $PROJECT_DIR"
+    cd "$PROJECT_DIR"
+else
+    # If not found, try to find it in common locations
+    echo "Project not found in app directory, searching..."
+    
+    # Look for the project in common locations
+    for search_dir in "/Applications/RAMUS-Project" "$HOME/projects" "$HOME/Development" "$HOME" "/Applications"; do
+        if [ -d "$search_dir" ]; then
+            # Look for ramus directory
+            for ramus_dir in "$search_dir" "$search_dir/ramus" "$search_dir/RAMUS" "$search_dir/projects/ramus"; do
+                if [ -f "$ramus_dir/gradlew" ]; then
+                    PROJECT_DIR="$ramus_dir"
+                    echo "Found project in: $PROJECT_DIR"
+                    cd "$PROJECT_DIR"
+                    break 2
+                fi
+            done
+        fi
+    done
+    
+    # If still not found, show error
+    if [ ! -f "$PROJECT_DIR/gradlew" ]; then
+        echo "Error: RAMUS project not found!"
+        echo "Please make sure the RAMUS project is in one of these locations:"
+        echo "  - /Applications/RAMUS-Project (if installed via installer)"
+        echo "  - $HOME/projects/ramus"
+        echo "  - $HOME/Development/ramus"
+        echo "  - $HOME/ramus"
+        echo "  - Or run RAMUS.app from the project directory"
+        read -p "Press Enter to exit..."
+        exit 1
+    fi
+fi
 
 # Set Java environment
 if command -v jenv &> /dev/null; then
     export JAVA_HOME=$(jenv prefix 11) 2>/dev/null
     export PATH="$JAVA_HOME/bin:$PATH"
+    echo "Using jenv Java: $JAVA_HOME"
+else
+    echo "jenv not found, using system Java"
 fi
+
+# Check Java version
+echo "Java version:"
+java -version 2>&1
 
 # Set Java properties for proper macOS GUI integration
 export JAVA_OPTS="-Dapple.awt.UIElement=false -Dapple.laf.useScreenMenuBar=true -Dcom.apple.macos.useScreenMenuBar=true -Dcom.apple.mrj.application.apple.menu.about.name=RAMUS -Djava.awt.headless=false -Dapple.awt.application.name=RAMUS"
@@ -20,4 +63,12 @@ export GRADLE_OPTS="-Dorg.gradle.daemon=false -Dorg.gradle.parallel=false"
 
 # Run with minimal Gradle overhead
 echo "Starting RAMUS..."
-exec ./gradlew --no-daemon --quiet runLocal
+echo "Working directory: $(pwd)"
+echo "Gradle command: ./gradlew --no-daemon runLocal"
+
+# Run Gradle and capture any errors
+./gradlew --no-daemon runLocal 2>&1
+
+# If we get here, Gradle finished (either successfully or with error)
+echo "RAMUS has closed. Exit code: $?"
+read -p "Press Enter to exit..."
